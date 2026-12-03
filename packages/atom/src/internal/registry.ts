@@ -96,7 +96,18 @@ class RegistryImpl implements Registry.Registry {
 
   refresh = <A>(atom: Atom.Atom<A>): void => {
     if (atom.refresh !== undefined) {
-      atom.refresh(this.refresh)
+      // A seed can make a wrapper valid before its read subscribes to the source.
+      const node = this.nodes.get(atomKey(atom))
+      if (node?.state === NodeState.valid && node.lifetime === undefined) {
+        let forwarded = false
+        atom.refresh((source) => {
+          forwarded = true
+          this.refresh(source)
+        })
+        if (forwarded) node.invalidate()
+      } else {
+        atom.refresh(this.refresh)
+      }
     } else {
       this.invalidateAtom(atom)
     }

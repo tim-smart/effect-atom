@@ -6,7 +6,15 @@ import { Suspense } from "react"
 import { renderToString } from "react-dom/server"
 import { ErrorBoundary } from "react-error-boundary"
 import { beforeEach, describe, expect, it, test, vi } from "vitest"
-import { Hydration, RegistryContext, RegistryProvider, Result, useAtomSuspense, useAtomValue } from "../src/index.js"
+import {
+  Hydration,
+  RegistryContext,
+  RegistryProvider,
+  Result,
+  useAtomRefresh,
+  useAtomSuspense,
+  useAtomValue
+} from "../src/index.js"
 import { HydrationBoundary } from "../src/ReactHydration.js"
 
 describe("atom-react", () => {
@@ -47,6 +55,29 @@ describe("atom-react", () => {
   })
 
   describe("useAtomValue", () => {
+    test("refreshes a seeded reactive query from a mounted component", async () => {
+      const fetch = vi.fn(() => "fetched")
+      const atom = Atom.runtime(Layer.empty).atom(Effect.sync(fetch)).pipe(
+        Atom.keepAlive,
+        Atom.withReactivity(["items"])
+      )
+      function Query() {
+        const value = useAtomValue(atom, Result.getOrThrow)
+        const refresh = useAtomRefresh(atom)
+        return <button onClick={refresh}>{value}</button>
+      }
+      render(
+        <RegistryProvider initialValues={[Atom.initialValue(atom, Result.success("seed"))]}>
+          <Query />
+        </RegistryProvider>
+      )
+      const button = screen.getByRole("button", { name: "seed" })
+      expect(fetch).not.toHaveBeenCalled()
+      act(() => button.click())
+      await waitFor(() => expect(button).toHaveTextContent("fetched"))
+      expect(fetch).toHaveBeenCalledTimes(1)
+    })
+
     test("should read value from simple Atom", () => {
       const atom = Atom.make(42)
 
