@@ -845,6 +845,48 @@ describe("Atom", () => {
     expect(r.get(state)).toEqual(0)
   })
 
+  it("refreshes a seeded reactive atom and observes later refreshes", () => {
+    let reads = 0
+    const atom = Atom.make(() => ++reads).pipe(Atom.withReactivity(["counter"]), Atom.keepAlive)
+    const registry = Registry.make({ initialValues: [Atom.initialValue(atom, 0)] })
+    const values: Array<number> = []
+    const unsubscribe = registry.subscribe(atom, (value) => values.push(value), { immediate: true })
+    expect(reads).toBe(0)
+    registry.refresh(atom)
+    expect(registry.get(atom)).toBe(1)
+    registry.refresh(atom)
+    expect(registry.get(atom)).toBe(2)
+    expect(values).toEqual([0, 1, 2])
+    unsubscribe()
+    registry.dispose()
+  })
+
+  it("refreshes a reactive atom seeded by serializable hydration", () => {
+    let reads = 0
+    const atom = Atom.make(() => ++reads).pipe(
+      Atom.keepAlive,
+      Atom.withReactivity(["items"]),
+      Atom.serializable({ key: "items", schema: Schema.Number })
+    )
+    const server = Registry.make({ initialValues: [Atom.initialValue(atom, 7)] })
+    const client = Registry.make()
+    Hydration.hydrate(client, Hydration.dehydrate(server))
+    expect(client.get(atom)).toBe(7)
+    expect(reads).toBe(0)
+    client.refresh(atom)
+    expect(client.get(atom)).toBe(1)
+    server.dispose()
+    client.dispose()
+  })
+
+  it("retains a seed when a custom refresh does not forward", () => {
+    const atom = Atom.readable(() => 1, () => {})
+    const registry = Registry.make({ initialValues: [Atom.initialValue(atom, 0)] })
+    registry.refresh(atom)
+    expect(registry.get(atom)).toBe(0)
+    registry.dispose()
+  })
+
   it("idleTTL", async () => {
     const state = Atom.make(0)
     const state2 = Atom.make(0).pipe(
